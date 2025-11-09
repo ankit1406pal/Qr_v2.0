@@ -10,7 +10,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Search, Eye, Download, PackageOpen, Trash2, Pencil } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Search, Eye, Download, PackageOpen, Trash2, Pencil, FileDown, FileUp, AlertTriangle } from "lucide-react";
 import StatusBadge from "./StatusBadge";
 import type { InsertAsset } from "@shared/schema";
 
@@ -24,40 +25,62 @@ interface AssetDashboardProps {
   onDownloadQR?: (asset: AssetWithId) => void;
   onEditAsset?: (asset: AssetWithId) => void;
   onDeleteAsset?: (asset: AssetWithId) => void;
+  onExportExcel?: () => void;
+  onImportExcel?: (file: File) => void;
 }
 
-export default function AssetDashboard({ assets, onViewAsset, onDownloadQR, onEditAsset, onDeleteAsset }: AssetDashboardProps) {
+export default function AssetDashboard({ 
+  assets, 
+  onViewAsset, 
+  onDownloadQR, 
+  onEditAsset, 
+  onDeleteAsset,
+  onExportExcel,
+  onImportExcel
+}: AssetDashboardProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
 
-  const duplicateSerialNumbers = useMemo(() => {
-    const serialCounts = new Map<string, number>();
+  // Enhanced duplicate detection for all fields
+  const duplicateData = useMemo(() => {
+    const serialNumbers = new Map<string, number>();
+    const macAddresses = new Map<string, number>();
+    const pcNames = new Map<string, number>();
+    const employeeNumbers = new Map<string, number>();
+    const usernames = new Map<string, number>();
+
     assets.forEach((asset) => {
-      serialCounts.set(asset.serialNumber, (serialCounts.get(asset.serialNumber) || 0) + 1);
+      serialNumbers.set(asset.serialNumber, (serialNumbers.get(asset.serialNumber) || 0) + 1);
+      macAddresses.set(asset.macAddress, (macAddresses.get(asset.macAddress) || 0) + 1);
+      pcNames.set(asset.pcName, (pcNames.get(asset.pcName) || 0) + 1);
+      employeeNumbers.set(asset.employeeNumber, (employeeNumbers.get(asset.employeeNumber) || 0) + 1);
+      usernames.set(asset.username, (usernames.get(asset.username) || 0) + 1);
     });
-    return new Set(
-      Array.from(serialCounts.entries())
-        .filter(([, count]) => count > 1)
-        .map(([serial]) => serial)
-    );
+
+    return {
+      serialNumbers: new Set(Array.from(serialNumbers.entries()).filter(([, count]) => count > 1).map(([val]) => val)),
+      macAddresses: new Set(Array.from(macAddresses.entries()).filter(([, count]) => count > 1).map(([val]) => val)),
+      pcNames: new Set(Array.from(pcNames.entries()).filter(([, count]) => count > 1).map(([val]) => val)),
+      employeeNumbers: new Set(Array.from(employeeNumbers.entries()).filter(([, count]) => count > 1).map(([val]) => val)),
+      usernames: new Set(Array.from(usernames.entries()).filter(([, count]) => count > 1).map(([val]) => val)),
+    };
   }, [assets]);
 
-  const duplicateMacAddresses = useMemo(() => {
-    const macCounts = new Map<string, number>();
-    assets.forEach((asset) => {
-      macCounts.set(asset.macAddress, (macCounts.get(asset.macAddress) || 0) + 1);
-    });
-    return new Set(
-      Array.from(macCounts.entries())
-        .filter(([, count]) => count > 1)
-        .map(([mac]) => mac)
-    );
-  }, [assets]);
+  const getDuplicateFields = (asset: AssetWithId): string[] => {
+    const duplicates: string[] = [];
+    if (duplicateData.serialNumbers.has(asset.serialNumber)) duplicates.push('Serial Number');
+    if (duplicateData.macAddresses.has(asset.macAddress)) duplicates.push('MAC Address');
+    if (duplicateData.pcNames.has(asset.pcName)) duplicates.push('PC Name');
+    if (duplicateData.employeeNumbers.has(asset.employeeNumber)) duplicates.push('Employee Number');
+    if (duplicateData.usernames.has(asset.username)) duplicates.push('Username');
+    return duplicates;
+  };
 
   const filteredAssets = assets.filter((asset) => {
     const matchesSearch =
       asset.pcName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       asset.employeeNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      asset.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
       asset.serialNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
       asset.macAddress.toLowerCase().includes(searchQuery.toLowerCase());
 
@@ -69,24 +92,72 @@ export default function AssetDashboard({ assets, onViewAsset, onDownloadQR, onEd
 
   const statusOptions = ["All", "Pending", "Approved", "In Process", "Completed"];
 
-  const isDuplicate = (asset: AssetWithId) => {
-    return duplicateSerialNumbers.has(asset.serialNumber) || duplicateMacAddresses.has(asset.macAddress);
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file && onImportExcel) {
+      onImportExcel(file);
+      e.target.value = ''; // Reset input
+    }
   };
+
+  const totalDuplicates = assets.filter(asset => getDuplicateFields(asset).length > 0).length;
 
   return (
     <Card data-testid="card-asset-dashboard">
       <CardHeader>
-        <CardTitle className="text-2xl">Asset Dashboard</CardTitle>
-        <CardDescription>
-          Track all assets in the buyback process
-        </CardDescription>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <CardTitle className="text-2xl">Asset Dashboard</CardTitle>
+            <CardDescription>
+              Track all assets in the buyback process
+              {totalDuplicates > 0 && (
+                <span className="text-destructive font-semibold ml-2">
+                  • {totalDuplicates} duplicate{totalDuplicates > 1 ? 's' : ''} detected
+                </span>
+              )}
+            </CardDescription>
+          </div>
+          <div className="flex gap-2">
+            {onExportExcel && (
+              <Button
+                variant="outline"
+                onClick={onExportExcel}
+                data-testid="button-export-excel"
+              >
+                <FileDown className="h-4 w-4 mr-2" />
+                Export Excel
+              </Button>
+            )}
+            {onImportExcel && (
+              <label>
+                <input
+                  type="file"
+                  accept=".xlsx,.xls"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                  data-testid="input-import-excel"
+                />
+                <Button
+                  variant="outline"
+                  asChild
+                  data-testid="button-import-excel"
+                >
+                  <span>
+                    <FileUp className="h-4 w-4 mr-2" />
+                    Import Excel
+                  </span>
+                </Button>
+              </label>
+            )}
+          </div>
+        </div>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="flex flex-col sm:flex-row gap-4">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search by PC name, employee, serial number, or MAC address..."
+              placeholder="Search by PC name, employee, username, serial number, or MAC address..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-10"
@@ -128,6 +199,7 @@ export default function AssetDashboard({ assets, onViewAsset, onDownloadQR, onEd
                   <TableRow>
                     <TableHead>PC Name</TableHead>
                     <TableHead>Employee</TableHead>
+                    <TableHead>Username</TableHead>
                     <TableHead>Serial Number</TableHead>
                     <TableHead>MAC Address</TableHead>
                     <TableHead>Status</TableHead>
@@ -137,25 +209,42 @@ export default function AssetDashboard({ assets, onViewAsset, onDownloadQR, onEd
                 </TableHeader>
                 <TableBody>
                   {filteredAssets.map((asset) => {
-                    const hasDuplicate = isDuplicate(asset);
+                    const duplicateFields = getDuplicateFields(asset);
+                    const hasDuplicate = duplicateFields.length > 0;
                     return (
                       <TableRow
                         key={asset.id}
                         data-testid={`row-asset-${asset.id}`}
                         className={hasDuplicate ? "bg-destructive/10 hover:bg-destructive/20" : ""}
                       >
-                        <TableCell className="font-medium">{asset.pcName}</TableCell>
-                        <TableCell>{asset.employeeNumber}</TableCell>
+                        <TableCell className="font-medium">
+                          {asset.pcName}
+                          {duplicateData.pcNames.has(asset.pcName) && (
+                            <Badge variant="destructive" className="ml-2 text-xs">DUP</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {asset.employeeNumber}
+                          {duplicateData.employeeNumbers.has(asset.employeeNumber) && (
+                            <Badge variant="destructive" className="ml-2 text-xs">DUP</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {asset.username}
+                          {duplicateData.usernames.has(asset.username) && (
+                            <Badge variant="destructive" className="ml-2 text-xs">DUP</Badge>
+                          )}
+                        </TableCell>
                         <TableCell className="font-mono text-sm">
                           {asset.serialNumber}
-                          {duplicateSerialNumbers.has(asset.serialNumber) && (
-                            <span className="ml-2 text-xs text-destructive font-semibold">DUPLICATE</span>
+                          {duplicateData.serialNumbers.has(asset.serialNumber) && (
+                            <Badge variant="destructive" className="ml-2 text-xs">DUP</Badge>
                           )}
                         </TableCell>
                         <TableCell className="font-mono text-sm">
                           {asset.macAddress}
-                          {duplicateMacAddresses.has(asset.macAddress) && (
-                            <span className="ml-2 text-xs text-destructive font-semibold">DUPLICATE</span>
+                          {duplicateData.macAddresses.has(asset.macAddress) && (
+                            <Badge variant="destructive" className="ml-2 text-xs">DUP</Badge>
                           )}
                         </TableCell>
                         <TableCell>
@@ -217,7 +306,8 @@ export default function AssetDashboard({ assets, onViewAsset, onDownloadQR, onEd
 
             <div className="md:hidden space-y-4">
               {filteredAssets.map((asset) => {
-                const hasDuplicate = isDuplicate(asset);
+                const duplicateFields = getDuplicateFields(asset);
+                const hasDuplicate = duplicateFields.length > 0;
                 return (
                   <Card
                     key={asset.id}
@@ -236,11 +326,16 @@ export default function AssetDashboard({ assets, onViewAsset, onDownloadQR, onEd
                           <StatusBadge status={asset.buybackStatus} />
                         </div>
                         {hasDuplicate && (
-                          <div className="text-xs text-destructive font-semibold bg-destructive/10 px-2 py-1 rounded">
-                            DUPLICATE ENTRY DETECTED
+                          <div className="flex items-center gap-2 text-xs text-destructive font-semibold bg-destructive/10 px-2 py-1.5 rounded">
+                            <AlertTriangle className="h-4 w-4" />
+                            <span>Duplicate: {duplicateFields.join(', ')}</span>
                           </div>
                         )}
                         <div className="text-sm space-y-1">
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground">Username:</span>
+                            <span>{asset.username}</span>
+                          </div>
                           <div className="flex justify-between">
                             <span className="text-muted-foreground">Serial:</span>
                             <span className="font-mono">{asset.serialNumber}</span>
@@ -254,7 +349,7 @@ export default function AssetDashboard({ assets, onViewAsset, onDownloadQR, onEd
                             <span>{new Date(asset.date).toLocaleDateString()}</span>
                           </div>
                         </div>
-                        <div className="flex gap-2 pt-2">
+                        <div className="flex gap-2 pt-2 flex-wrap">
                           {onViewAsset && (
                             <Button
                               variant="outline"

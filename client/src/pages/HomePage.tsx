@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 
 export default function HomePage() {
-  const [generatedAsset, setGeneratedAsset] = useState<InsertAsset | null>(null);
+  const [generatedAsset, setGeneratedAsset] = useState<(InsertAsset & { id: string }) | null>(null);
   const [editingAsset, setEditingAsset] = useState<(Asset & InsertAsset) | null>(null);
   const [duplicateWarning, setDuplicateWarning] = useState<{ data: InsertAsset; duplicates: string[] } | null>(null);
   const queryClient = useQueryClient();
@@ -52,6 +52,7 @@ export default function HomePage() {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/assets"] });
       setGeneratedAsset({
+        id: data.id,
         pcName: data.pcName,
         employeeNumber: data.employeeNumber,
         username: data.username,
@@ -85,6 +86,7 @@ export default function HomePage() {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/assets"] });
       setGeneratedAsset({
+        id: data.id,
         pcName: data.pcName,
         employeeNumber: data.employeeNumber,
         username: data.username,
@@ -112,14 +114,27 @@ export default function HomePage() {
     const duplicates: string[] = [];
     const otherAssets = allAssets.filter((a) => a.id !== excludeId);
 
+    // Check all fields for duplicates as requested
     const hasSerialDuplicate = otherAssets.some((a) => a.serialNumber === data.serialNumber);
     const hasMacDuplicate = otherAssets.some((a) => a.macAddress === data.macAddress);
+    const hasPcNameDuplicate = otherAssets.some((a) => a.pcName === data.pcName);
+    const hasEmployeeNumberDuplicate = otherAssets.some((a) => a.employeeNumber === data.employeeNumber);
+    const hasUsernameDuplicate = otherAssets.some((a) => a.username === data.username);
 
     if (hasSerialDuplicate) {
       duplicates.push(`Serial Number: ${data.serialNumber}`);
     }
     if (hasMacDuplicate) {
       duplicates.push(`MAC Address: ${data.macAddress}`);
+    }
+    if (hasPcNameDuplicate) {
+      duplicates.push(`PC Name: ${data.pcName}`);
+    }
+    if (hasEmployeeNumberDuplicate) {
+      duplicates.push(`Employee Number: ${data.employeeNumber}`);
+    }
+    if (hasUsernameDuplicate) {
+      duplicates.push(`Username: ${data.username}`);
     }
 
     return duplicates;

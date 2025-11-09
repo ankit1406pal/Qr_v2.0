@@ -7,7 +7,7 @@ import StatusBadge from "./StatusBadge";
 import type { InsertAsset } from "@shared/schema";
 
 interface QRCodeDisplayProps {
-  assetData: InsertAsset;
+  assetData: InsertAsset & { id: string };
   onClose?: () => void;
 }
 
@@ -19,15 +19,10 @@ export default function QRCodeDisplay({ assetData, onClose }: QRCodeDisplayProps
     const generateQR = async () => {
       if (!canvasRef.current) return;
 
-      const qrData = JSON.stringify({
-        pcName: assetData.pcName,
-        employeeNumber: assetData.employeeNumber,
-        username: assetData.username,
-        serialNumber: assetData.serialNumber,
-        macAddress: assetData.macAddress,
-        buybackStatus: assetData.buybackStatus,
-        date: assetData.date.toISOString(),
-      });
+      // Generate URL to status update page
+      const baseUrl = window.location.origin;
+      const statusUrl = `${baseUrl}/status/${assetData.id}`;
+      const qrData = statusUrl;
 
       try {
         await QRCode.toCanvas(canvasRef.current, qrData, {
@@ -66,7 +61,7 @@ export default function QRCodeDisplay({ assetData, onClose }: QRCodeDisplayProps
           <CardTitle className="text-2xl">QR Code Generated</CardTitle>
         </div>
         <CardDescription>
-          Scan this QR code to retrieve asset information
+          Scan this QR code to update the asset's buyback status
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
